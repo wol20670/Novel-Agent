@@ -44,8 +44,9 @@ paths:
 - signed-out/local-only 에서 막히는 것은 **신규** data·presence·storage 작업이다 — 전이 시 Realtime teardown
   (`removeAllChannels`)은 날 수 있으니 "remote 호출 전체 0"으로 쓰지 말 것.
 - ⚠️ S1-B Auth/runtime gate 는 **client-side boundary** 다 — authorization 으로 쓰지 말 것.
-- checked-in `setup.sql` 은 **S1-D1 data-plane 정책**(authenticated · 비익명 · `assets` private)을 정의하지만,
-  **repo 에 있다는 사실만으로 hosted 적용을 가정하지 말 것** — hosted 상태는 `PHASES.md`/`HANDOFF.md` 와 실제 policy audit 으로 확인한다.
+- `setup.sql` = **S1-D1 data-plane 정책**(authenticated · 비익명 · `assets` private · hosted 검증 이력은 `PHASES.md`).
+  repo 정의만으로 hosted 상태를 단정하지 말고, 의심되면 policy audit 으로 확인한다.
+  "초대 계정 전용"은 Auth 대시보드의 **공개 가입·익명 로그인 OFF** 가 전제다(SQL 로 강제되지 않음).
 - S1-D1 은 trusted authenticated-account interim 이고 **room authorization 이 아니다** — Realtime private channel · Presence · room 권한은 S1-D2.
   번들의 Supabase URL + publishable key 는 비밀이 아니다.
 

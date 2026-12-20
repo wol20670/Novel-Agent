@@ -109,8 +109,9 @@ export default function CollabSettings() {
       <h2 className="section-title">🤝 협업(실시간 공유) · 선택</h2>
       <p className="text-[11px] text-gray-500 leading-snug">
         저장할 때마다 서로에게 반영되고 지금 누가 어떤 장면을 보는지 표시됩니다(구글시트 같은 실시간
-        동시편집은 아니고, 저장 시점마다 합쳐지는 가벼운 공유). <b className="text-amber-600">⚠️ 방 코드를
-        아는 사람은 누구나 읽고 쓸 수 있으니</b> 신뢰하는 사람과만 공유하세요.
+        동시편집은 아니고, 저장 시점마다 합쳐지는 가벼운 공유). <b className="text-amber-600">⚠️ 초대받은
+        계정끼리는 방 구분 없이 모든 방을 읽고 쓸 수 있고</b>, 방 코드를 알면 누가 어떤 장면을 보는지도 보이니
+        신뢰하는 사람과만 공유하세요.
       </p>
 
       {authed && (

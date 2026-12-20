@@ -151,11 +151,13 @@ buildZip    → generateRenpyFiles·resolveItems·resolveCgs·charIdMap·voiceBa
 - Supabase last-write-wins relay(저장마다 600ms 디바운스 push) + 프레즌스. 에코 판정은 세션별 `client_id`.
 - ⚠️ `projects` 테이블·Storage `assets` 버킷 모두 **RLS on + 정책** 필수(정책 없이 RLS 만 켜면 400).
   전체 SQL = `supabase/setup.sql`(idempotent) — 재구축뿐 아니라 **스키마가 바뀌는 버전업 배포 전에도 재실행**.
-  ⚠️ **repo 의 SQL 정의 ≠ hosted 적용 상태**(아래 §보안 한계):
-  - checked-in `setup.sql` = **S1-D1 data-plane 정책** — `to authenticated` + 비익명(`is_anonymous`) 조건 ·
+  - 정책 = **S1-D1 data plane** — `to authenticated` + 비익명(`is_anonymous`) 조건 ·
     `projects` select/insert/update(DELETE 없음) · Storage select/insert/update/delete(`bucket_id = 'assets'`) · bucket private · 트랜잭션 + assertion.
-  - 그 이전 정책 = `to anon, authenticated` 개방(`projects` 는 `true` · Storage 는 `bucket_id = 'assets'`). hosted Supabase 는 D1 SQL 이
-    적용·검증되기 전까지 이 상태다 — 현재 hosted 상태는 [`PHASES.md`](../../PHASES.md) Security 축 · `HANDOFF.md` · 실제 policy audit 으로 확인한다.
+    hosted 적용 확인 이력은 [`PHASES.md`](../../PHASES.md) Security 축. ⚠️ repo 의 SQL 정의는 hosted 적용의 증거가 아니다 —
+    재구축·drift 가 의심되면 policy audit(`pg_policies` · `storage.buckets.public`)으로 확인한다.
+  - ⚠️ **운영 전제(Auth 대시보드 설정 — SQL 로 강제되지 않는다)**: 협업 데이터는 **초대 계정만** 본다.
+    D1 정책은 "로그인한 비익명 계정 누구나"이므로 **Allow new users to sign up = OFF** · **Allow anonymous sign-ins = OFF** 가 전제다 —
+    가입이 켜지면 누구나 계정을 만들어 전 방 project·전체 에셋에 접근한다. 계정은 Dashboard invite 로만 만든다(아래 §인증 경계).
 - **에셋 삭제는 로컬(IndexedDB)에만 반영된다** — 교체·해제·초기화 어디에도 원격 삭제가 없어 버킷은 단조 증가한다.
   회수는 에셋 탭 "☁️ 협업 Storage 정리" 스윕이 유일한 경로(`collab/assetsGc.ts` + `assetRefs.diffRemoteOrphans`).
   **교체 즉시 원격 삭제는 일부러 안 넣었다** — 상대가 아직 pull 안 했거나 LWW 로 옛 프로젝트가 다시 올라오면
@@ -163,13 +165,13 @@ buildZip    → generateRenpyFiles·resolveItems·resolveCgs·charIdMap·voiceBa
 - 스윕 판정의 두 가드(하나라도 빼면 데이터 손실):
   **① projects 전 행의 참조 합집합**(Storage 키가 평면 구조라 방 구분이 없다)
   **② 업로드 후 유예 기간**(`REMOTE_GRACE_OPTIONS` — 기본 7일, UI 에서 1일·전체로 변경 가능).
-- ⚠️ **pre-D1 노출 범위(D1 SQL 이 hosted 에 적용·검증되기 전의 live 상태 — "방 코드 아는 사람만"보다 넓다)**:
-  클라이언트 키(현재 publishable key, S1-B 이전엔 legacy anon key)는 설계상 번들에 구워져 공개된다.
-  pre-D1 정책에는 방·사용자 조건이 없고(`true` / `bucket_id = 'assets'`) Storage 오브젝트 키가 평면 구조라
-  **방 단위 구분이 없다** →
-  배포 사이트를 열 수 있는 사람은 누구나 `assets` 버킷 전체를 목록 조회·다운로드·업로드·덮어쓰기 할 수 있다.
-  실질 방어선은 "배포 URL 을 모른다" 하나. 2인 사설 도구라 감수한 선택(2026-08-05 사용자 확인).
-  checked-in `setup.sql`(S1-D1)은 이를 초대 계정 전용으로 줄이지만 **방 단위 구분은 여전히 없다**(S1-D2 — 아래 §보안 한계).
+- ⚠️ **노출 범위(S1-D1)**: 클라이언트 키(publishable key)는 설계상 번들에 구워져 공개되지만, 세션 없는 요청(`anon`)과
+  익명 로그인은 `projects`·`assets` 에 접근하지 못한다(bucket private 라 public URL 경로도 없다). 남은 경계는 둘이다 —
+  ① **초대 계정 사이에는 방 단위 구분이 없다**: 정책에 room 조건이 없고 Storage 오브젝트 키가 평면 구조라
+  초대 계정은 전 방 project 와 `assets` 버킷 전체를 목록 조회·다운로드·업로드·덮어쓰기·삭제할 수 있다.
+  ② **Presence 는 공개 Realtime 채널**(`presence:<방코드>`)이라 방 코드를 알면 이름·탭·장면 ID·장면 제목이 보인다.
+  둘 다 S1-D2(아래 §보안 한계). S1-D1 이전의 `to anon, authenticated` 개방(배포 URL 을 아는 누구나 버킷 전체 접근 ·
+  2026-08-05 감수)은 S1-D1 로 닫혔다.
   **`service_role` 키는 RLS 를 통째로 우회하니 절대 repo·번들에 넣지 말 것.**
 - ⚠️ Supabase 대시보드가 "Clients can list all files in this bucket / Remove policy" 를 띄워도
   **그 버튼을 누르면 안 된다** — `.download()` 가 인증 엔드포인트를 타 SELECT 정책을 필요로 해서
@@ -234,15 +236,14 @@ local-only 에서 편집한 뒤 로그인하면 intent 로 자동 재접속하�
 - local-only 를 거치지 않은 로그인·새로고침(marker 없음)은 **기존 자동 재접속 그대로**다.
 - 알려진 잔여: F1 배포 **이전에** 이미 local-only 를 떠나 StartGate 에 있던 사용자는 marker 가 없다.
 
-### ⚠️ 보안 한계 — S1-B / staged S1-D1 (end-to-end authorization 이 아니다)
+### ⚠️ 보안 한계 — S1-B / S1-D1 (end-to-end authorization 이 아니다)
 
 - S1-B(+F1)는 **client-side authentication/runtime gate** 다 — signed-out·local-only 에서 앱의 신규 collaboration
   remote path(`getCollabClient()`)를 구조적으로 차단하지만, **server-side authorization/RLS 를 대신하지 않는다**.
   S1-B/F1 을 "server-side 권한 강화"·"end-to-end authorization 완료"로 표현하지 말 것.
-- checked-in `supabase/setup.sql` 은 **S1-D1 data-plane 정책**(authenticated · 비익명 project/Storage access · `assets` private)을 정의한다.
-  ⚠️ **repo 에 SQL 정의가 있다는 것은 hosted Supabase 에 적용됐다는 뜻이 아니다** — 실제 hosted enforcement 는 별도 rollout verification 이
-  필요하고, 현재 진행 상태는 [`PHASES.md`](../../PHASES.md) Security 축 · `HANDOFF.md` 에서 확인한다. 적용 전 hosted 는 위 §pre-D1 노출 범위 그대로라
-  **번들의 Supabase URL + publishable key 만으로 REST/Storage 에 직접 접근할 수 있다**.
+- `supabase/setup.sql` 의 **S1-D1 data-plane 정책**(authenticated · 비익명 project/Storage access · `assets` private)이
+  server-side enforcement 다 — hosted rollout 검증(policy audit · anon probe · authenticated smoke)은 [`PHASES.md`](../../PHASES.md) Security 축.
+  ⚠️ 이 enforcement 가 "초대 계정 전용"인 것은 위 §운영 전제(공개 가입·익명 로그인 OFF)가 함께 있을 때뿐이다.
 - S1-D1 은 **room-level authorization 이 아니다** — D1 trusted-account interim 에서는 초대된 authenticated 계정 사이에
   전 방 project / 전체 assets 권한 분리가 없다.
 - Realtime private channel · Presence authorization · room 권한은 **S1-D2**(미착수).
